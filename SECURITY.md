@@ -18,5 +18,13 @@ disclosure.
 - Blocking and unblocking IPs modifies Squid ACL files. Review your Squid
   configuration and ACL path before running the tool as root.
 - Remote host keys are pinned on first connection (TOFU) in
-  `~/.config/lazysquid/known_hosts`. Verify the fingerprint on first connect.
+  `~/.config/lazysquid/known_hosts` (0600 inside a 0700 directory). TOFU
+  trusts the first key without out-of-band proof, so verify the displayed
+  SHA-256 fingerprint on first connect before trusting the host. A changed
+  key is rejected; remove the server's line from `known_hosts` to re-trust
+  it after an intentional key rotation.
+- `~/.config/lazysquid/servers.yaml` holds internal hostnames, users and
+  paths. Keep it and its directory private (`chmod 600` for the file,
+  `chmod 700` for the directory); LazySquid warns at load if group or other
+  permission bits are set.
 - Never include credentials, private keys, or full access logs in bug reports.

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -138,4 +140,75 @@ func TestLoadServersMissingFileReturnsNil(t *testing.T) {
 	if servers != nil {
 		t.Errorf("missing file should return nil servers, got %+v", servers)
 	}
+}
+
+// TestWarnInsecureConfigPermissions covers LS-05: a servers.yaml file or its
+// parent directory with group/other bits warns clearly with the chmod fix,
+// while private 0600/0700 modes stay silent.
+func TestWarnInsecureConfigPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits are not meaningful on Windows")
+	}
+
+	t.Run("insecure file warns with chmod 600", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "servers.yaml")
+		if err := os.WriteFile(path, []byte("servers: []\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var buf bytes.Buffer
+		warnInsecureConfigPermissions(path, &buf)
+		out := buf.String()
+		if !strings.Contains(out, "warning:") || !strings.Contains(out, path) || !strings.Contains(out, "chmod 600") {
+			t.Errorf("warning = %q, want warning naming %q and chmod 600", out, path)
+		}
+	})
+
+	t.Run("insecure parent dir warns with chmod 700", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "servers.yaml")
+		if err := os.WriteFile(path, []byte("servers: []\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		var buf bytes.Buffer
+		warnInsecureConfigPermissions(path, &buf)
+		out := buf.String()
+		if !strings.Contains(out, "warning:") || !strings.Contains(out, dir) || !strings.Contains(out, "chmod 700") {
+			t.Errorf("warning = %q, want warning naming %q and chmod 700", out, dir)
+		}
+	})
+
+	t.Run("private file and dir stay silent", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "servers.yaml")
+		if err := os.WriteFile(path, []byte("servers: []\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		var buf bytes.Buffer
+		warnInsecureConfigPermissions(path, &buf)
+		if buf.Len() != 0 {
+			t.Errorf("expected no warning for 0600/0700, got %q", buf.String())
+		}
+	})
 }

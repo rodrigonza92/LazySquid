@@ -50,6 +50,43 @@ func TestBuildRunCommandEscapesArgs(t *testing.T) {
 	}
 }
 
+// TestTailFileQuotesPath asserts remote tail builds its command through
+// buildRunCommand so hostile paths (spaces, apostrophes, semicolons, command
+// substitution) are single-quoted and cannot inject shell syntax (LS-03).
+func TestTailFileQuotesPath(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"plain", "/var/log/squid/access.log", "tail '-f' '/var/log/squid/access.log'"},
+		{"spaces", "/var/log/my squid/access.log", "tail '-f' '/var/log/my squid/access.log'"},
+		{"apostrophe", "/var/log/it's.log", "tail '-f' '/var/log/it'\\''s.log'"},
+		{"semicolon", "/var/log/a;rm -rf /", "tail '-f' '/var/log/a;rm -rf /'"},
+		{"command substitution", "/var/log/$(whoami).log", "tail '-f' '/var/log/$(whoami).log'"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := &fakeSSHSession{stdout: strings.NewReader("")}
+			e := executorWithSession(fs, nil)
+			ch, err := e.TailFile(context.Background(), tc.path)
+			if err != nil {
+				t.Fatalf("TailFile(%q): %v", tc.path, err)
+			}
+			for range ch {
+			}
+			if fs.started != tc.want {
+				t.Errorf("started command = %q, want %q", fs.started, tc.want)
+			}
+			if fs.started != buildRunCommand("tail", "-f", tc.path) {
+				t.Errorf("tail command should use buildRunCommand, got %q", fs.started)
+			}
+		})
+	}
+}
+
 // TestBuildWriteCommandUsesPerCallMktemp asserts the remote write command
 // uses a per-call mktemp instead of the fixed /tmp/lazysquid.tmp path, and
 // that the destination path is shell-quoted (REQ-SSH-3).

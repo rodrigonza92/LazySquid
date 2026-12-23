@@ -25,6 +25,16 @@ func sudoUserHomeDir(name string) (string, bool) {
 	return u.HomeDir, true
 }
 
+// HostKeyFingerprint returns the SHA-256 fingerprint of a host public key in
+// the standard "SHA256:<base64>" form, or "" for a nil key. Callers surface
+// it whenever TOFU pins a new host key so the user can verify it out-of-band.
+func HostKeyFingerprint(key ssh.PublicKey) string {
+	if key == nil {
+		return ""
+	}
+	return ssh.FingerprintSHA256(key)
+}
+
 // ErrHostKeyMismatch is returned (or wrapped) by the host-key verifier when a
 // server presents a key that differs from the one pinned for it in
 // known_hosts. UI and tests switch on it with errors.Is (REQ-SSH-1).

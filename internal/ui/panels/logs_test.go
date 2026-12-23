@@ -251,3 +251,37 @@ func TestFormatLogLineTruncatedURLFitsPanelAndEndsWithEllipsis(t *testing.T) {
 		}
 	}
 }
+
+// TestFormatLogLineSanitizesUntrustedFields is the LS-02 regression: a
+// malicious access.log line carrying OSC title, CSI clear-screen and raw
+// control bytes must never emit those sequences into the rendered line.
+func TestFormatLogLineSanitizesUntrustedFields(t *testing.T) {
+	entry := parser.LogEntry{
+		ClientIP: "1.2.3.4\x1b[2J",
+		Method:   "GET\x1b]0;pwned\x07",
+		Code:     "TCP_MISS\x07\n",
+		Status:   200,
+		URL:      "http://example.com/\x1b]0;title\x07\x1b[2J\n\x01page\x7f",
+	}
+
+	out := formatLogLine(entry, 80)
+
+	for _, bad := range []string{"\x1b]0;", "\x1b[2J", "\x07", "\n", "\x01", "\x7f"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("rendered log line leaked %q: %q", bad, out)
+		}
+	}
+
+	stripped := stripANSI(out)
+	if strings.Contains(stripped, "pwned") || strings.Contains(stripped, "title") {
+		t.Errorf("OSC payload should be stripped whole, got %q", stripped)
+	}
+	for _, r := range stripped {
+		if r < 0x20 || r == 0x7f {
+			t.Errorf("visible text still contains control rune %U: %q", r, stripped)
+		}
+	}
+	if !strings.Contains(stripped, "example.com") || !strings.Contains(stripped, "page") {
+		t.Errorf("legitimate URL text should survive sanitization, got %q", stripped)
+	}
+}

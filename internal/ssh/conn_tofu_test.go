@@ -50,4 +50,21 @@ func TestTOFUHookProvidesFingerprintableKey(t *testing.T) {
 	if !strings.HasPrefix(fp, "SHA256:") {
 		t.Errorf("FingerprintSHA256 = %q, want a SHA256:-prefixed fingerprint", fp)
 	}
+	if got := HostKeyFingerprint(gotKey); got != fp {
+		t.Errorf("HostKeyFingerprint = %q, want %q", got, fp)
+	}
+}
+
+// TestHostKeyFingerprint covers the helper the UI uses to display the pinned
+// key fingerprint: SHA256-prefixed for a key, empty for nil.
+func TestHostKeyFingerprint(t *testing.T) {
+	key := genKey(t)
+	if got, want := HostKeyFingerprint(key), ssh.FingerprintSHA256(key); got != want {
+		t.Errorf("HostKeyFingerprint = %q, want %q", got, want)
+	} else if !strings.HasPrefix(got, "SHA256:") {
+		t.Errorf("HostKeyFingerprint = %q, want SHA256: prefix", got)
+	}
+	if got := HostKeyFingerprint(nil); got != "" {
+		t.Errorf("HostKeyFingerprint(nil) = %q, want empty", got)
+	}
 }

@@ -661,7 +661,7 @@ func unblockIPCmd(mgr *squid.ACLManager, ip string) tea.Cmd {
 // loop can surface a "trusted host (first connection)" reminder (W3 fix).
 func serverTrustedCmd(host string, key cryptossh.PublicKey) tea.Cmd {
 	return func() tea.Msg {
-		return ServerTrustedMsg{Host: host, KeyFingerprint: cryptossh.FingerprintSHA256(key)}
+		return ServerTrustedMsg{Host: host, KeyFingerprint: ssh.HostKeyFingerprint(key)}
 	}
 }
 

@@ -107,7 +107,7 @@ func renderFilterBar(filter string, editing bool, width int) string {
 	if avail < 1 {
 		avail = 1
 	}
-	query := filter
+	query := sanitizeDisplay(filter)
 	if lipgloss.Width(query) > avail {
 		query = truncateVisible(query, avail)
 	}
@@ -194,28 +194,33 @@ func padTruncate(text string, width int) string {
 func formatLogLine(entry parser.LogEntry, maxWidth int) string {
 	cw := logCodeWidth(maxWidth)
 
-	method := entry.Method
+	// Every field below comes from an untrusted access.log line (client-
+	// controlled request data), so strip terminal control characters and
+	// ANSI escape sequences before any width math or lipgloss styling.
+	method := sanitizeDisplay(entry.Method)
 	if method == "" {
 		method = "-"
 	}
+	code := sanitizeDisplay(entry.Code)
+	clientIP := sanitizeDisplay(entry.ClientIP)
 
 	statusStr := fmt.Sprintf("%d", entry.Status)
 	ts := entry.Timestamp.Format("15:04:05")
 
 	// Pad the plain text FIRST so every row shares identical column
 	// boundaries, then style the already-padded fields. The color switch
-	// stays keyed on the raw method/code.
+	// stays keyed on the sanitized method/code.
 	methodCol := padTruncate(method, methodWidth)
-	codeCol := padTruncate(entry.Code, cw)
+	codeCol := padTruncate(code, cw)
 	statusCol := padTruncate(statusStr, statusWidth)
 
 	// Build the non-URL prefix (timestamp, method, code/status, client IP).
 	prefix := fmt.Sprintf("%s %s %s/%s %s ",
 		colorWhite(ts),
 		colorizeHTTPMethod(method, methodCol),
-		colorizeCode(entry.Code, codeCol),
+		colorizeCode(code, codeCol),
 		colorWhite(statusCol),
-		colorWhite(entry.ClientIP),
+		colorWhite(clientIP),
 	)
 
 	// The padded prefix is deterministic, so the URL gets every remaining
@@ -224,7 +229,7 @@ func formatLogLine(entry parser.LogEntry, maxWidth int) string {
 	avail := maxWidth - prefixVisible
 
 	// Build and truncate the URL portion.
-	url := entry.URL
+	url := sanitizeDisplay(entry.URL)
 	if url == "" || url == "-" || avail < 3 {
 		url = "-"
 	} else {
@@ -243,6 +248,58 @@ func formatLogLine(entry parser.LogEntry, maxWidth int) string {
 	}
 
 	return prefix + url
+}
+
+// sanitizeDisplay removes terminal control characters and ANSI escape
+// sequences from untrusted text (access.log fields, filter text) before it
+// is styled or rendered. ESC-introduced sequences (CSI, OSC/DCS/SOS/PM/APC
+// strings, and two-byte escapes) are dropped whole so no fragment leaks;
+// other C0 controls and DEL are dropped byte by byte.
+func sanitizeDisplay(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c == 0x1b {
+			i++
+			if i >= len(s) {
+				break
+			}
+			switch s[i] {
+			case '[': // CSI: ESC [ params/intermediates, final byte 0x40-0x7e
+				i++
+				for i < len(s) && !(s[i] >= 0x40 && s[i] <= 0x7e) {
+					i++
+				}
+				if i < len(s) {
+					i++
+				}
+			case ']', 'P', 'X', '^', '_': // string sequences end with BEL or ST
+				i++
+				for i < len(s) {
+					if s[i] == 0x07 {
+						i++
+						break
+					}
+					if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
+						i += 2
+						break
+					}
+					i++
+				}
+			default: // two-byte escape: drop the ESC and its final byte
+				i++
+			}
+			continue
+		}
+		if c < 0x20 || c == 0x7f {
+			i++
+			continue
+		}
+		b.WriteByte(c)
+		i++
+	}
+	return b.String()
 }
 
 // truncateVisible truncates a string to at most maxLen VISIBLE characters,

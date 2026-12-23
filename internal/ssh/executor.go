@@ -156,7 +156,7 @@ func (e *SSHExecutor) TailFile(ctx context.Context, path string) (<-chan []byte,
 		return ch, err
 	}
 
-	if err := session.Start("tail -f " + path); err != nil {
+	if err := session.Start(buildRunCommand("tail", "-f", path)); err != nil {
 		session.Close()
 		close(ch)
 		return ch, fmt.Errorf("remote tail failed: %w", err)

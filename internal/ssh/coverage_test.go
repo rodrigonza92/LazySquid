@@ -340,8 +340,8 @@ func TestTailFilePaths(t *testing.T) {
 		if len(got) != 2 || got[0] != "one" || got[1] != "two" {
 			t.Errorf("lines = %v, want [one two]", got)
 		}
-		if !strings.HasPrefix(fs.started, "tail -f ") {
-			t.Errorf("started command = %q, want tail -f prefix", fs.started)
+		if fs.started != "tail '-f' '/log'" {
+			t.Errorf("started command = %q, want %q", fs.started, "tail '-f' '/log'")
 		}
 	})
 

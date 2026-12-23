@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -121,6 +122,7 @@ func LoadServersFromPath(path string) ([]ssh.ServerConfig, error) {
 		}
 		return nil, err
 	}
+	warnInsecureConfigPermissions(path, os.Stderr)
 
 	var list ServerList
 	if err := yaml.Unmarshal(data, &list); err != nil {
@@ -141,4 +143,40 @@ func LoadServersFromPath(path string) ([]ssh.ServerConfig, error) {
 	}
 
 	return list.Servers, nil
+}
+
+// configPermissionWarning returns a warning when path (a servers.yaml file or
+// its parent config directory) grants group or other access (mode & 0o077),
+// naming the chmod command that tightens it. It returns "" when the mode is
+// already private or info is nil.
+func configPermissionWarning(path string, info os.FileInfo) string {
+	if info == nil {
+		return ""
+	}
+	perm := info.Mode().Perm()
+	if perm&0o077 == 0 {
+		return ""
+	}
+	fix := "chmod 600 " + path
+	if info.IsDir() {
+		fix = "chmod 700 " + path
+	}
+	return fmt.Sprintf("warning: %s has insecure permissions %04o (group/other accessible); run: %s", path, perm, fix)
+}
+
+// warnInsecureConfigPermissions writes a warning to w when the servers.yaml
+// file or its parent directory is group/other readable or writable. It never
+// blocks loading; existing configs keep working while the user tightens modes.
+func warnInsecureConfigPermissions(path string, w io.Writer) {
+	if info, err := os.Stat(path); err == nil {
+		if msg := configPermissionWarning(path, info); msg != "" {
+			fmt.Fprintln(w, msg)
+		}
+	}
+	dir := filepath.Dir(path)
+	if info, err := os.Stat(dir); err == nil {
+		if msg := configPermissionWarning(dir, info); msg != "" {
+			fmt.Fprintln(w, msg)
+		}
+	}
 }

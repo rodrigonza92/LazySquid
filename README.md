@@ -125,13 +125,16 @@ servers:
 If this file exists, a server selector appears at startup. If not, LazySquid runs in localhost mode.
 
 > [!IMPORTANT]
+> **File permissions**: `servers.yaml` lists internal hostnames, users and paths. Keep the config directory and files private: `chmod 700 ~/.config/lazysquid && chmod 600 ~/.config/lazysquid/servers.yaml ~/.config/lazysquid/known_hosts`. LazySquid warns at load time if `servers.yaml` or its parent directory is group/other readable or writable.
+
+> [!IMPORTANT]
 > **acl_path**: Optional per-server ACL file path, **validated at load time**. It must be absolute, live under `/etc/squid/`, match `^/etc/squid/[A-Za-z0-9_./-]+\.acl$`, and contain no shell metacharacters (`; & | $ \` ( ) > <` and newlines). Invalid entries make LazySquid surface the error in the server selector instead of silently falling back to localhost. When set, all IP block/unblock operations use that path instead of the default `/etc/squid/lazysquid_blocked_ips.acl`. Useful when multiple managed servers share the same Squid instance with separate ACL files.
 
 > [!NOTE]
 > **SSH auth**: Key-based auth and ssh-agent are supported. Password auth is not supported. The remote user needs read access to the Squid access log and write access to the ACL path on the remote server (commands are not run with sudo).
 
 > [!NOTE]
-> **Host-key verification (TOFU)**: On first connect to a server, LazySquid pins its host key into `~/.config/lazysquid/known_hosts` and shows a "Trusted host <name> (first connection, key <sha256>) added to known_hosts" reminder. On every subsequent connect the key is checked against that file — if the server's key changes, the connection is refused with `host key mismatch`. To re-trust a server after a legitimate key rotation, remove its line from `known_hosts`.
+> **Host-key verification (TOFU)**: On first connect to a server, LazySquid pins its host key into `~/.config/lazysquid/known_hosts` and shows a "Trusted host <name> (first connection, key <sha256>) added to known_hosts" reminder with the key's `SHA256:` fingerprint. TOFU trusts the first key it sees without out-of-band proof, so a man-in-the-middle on that first connection could pin a rogue key — compare the displayed fingerprint with the server's real host key (for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server) before trusting. On every subsequent connect the key is checked against that file — if the server's key changes, the connection is refused with `host key mismatch`. `known_hosts` is created `0600` inside a `0700` directory; to re-trust a server after a legitimate key rotation, remove its line from `known_hosts`.
 
 ### Squid configuration
 
