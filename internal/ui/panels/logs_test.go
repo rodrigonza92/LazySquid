@@ -285,3 +285,31 @@ func TestFormatLogLineSanitizesUntrustedFields(t *testing.T) {
 		t.Errorf("legitimate URL text should survive sanitization, got %q", stripped)
 	}
 }
+
+// TestFormatLogLineSanitizesC1AndInvalidUTF8 is the second-pass regression:
+// C1 controls (raw 0x9b/0x9d and UTF-8 encoded U+009B/U+009D) and invalid UTF-8
+// must not reach the rendered log line.
+func TestFormatLogLineSanitizesC1AndInvalidUTF8(t *testing.T) {
+	entry := parser.LogEntry{
+		ClientIP: "1.2.3.4",
+		Method:   "GET",
+		Code:     "TCP_MISS",
+		Status:   200,
+		URL:      "http://example.com/\x9b2J\x9d0;title\x07\xc2\x9b2J\xffend",
+	}
+
+	out := formatLogLine(entry, 120)
+	stripped := stripANSI(out)
+	if strings.Contains(stripped, "\x9b") || strings.Contains(stripped, "\u009b") ||
+		strings.Contains(stripped, "\x9d") || strings.Contains(stripped, "\u009d") {
+		t.Errorf("rendered log line leaked C1 control: %q", stripped)
+	}
+	for _, r := range stripped {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			t.Errorf("visible text still contains control rune %U: %q", r, stripped)
+		}
+	}
+	if !strings.Contains(stripped, "example.com") || !strings.Contains(stripped, "end") {
+		t.Errorf("legitimate URL text should survive, got %q", stripped)
+	}
+}

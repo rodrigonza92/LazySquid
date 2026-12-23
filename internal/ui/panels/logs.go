@@ -3,6 +3,7 @@ package panels
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
@@ -292,12 +293,19 @@ func sanitizeDisplay(s string) string {
 			}
 			continue
 		}
-		if c < 0x20 || c == 0x7f {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			// Drop invalid UTF-8 bytes instead of forwarding them raw.
 			i++
 			continue
 		}
-		b.WriteByte(c)
-		i++
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			// Drop C0 controls, DEL and C1 controls (including 8-bit CSI/OSC).
+			i += size
+			continue
+		}
+		b.WriteRune(r)
+		i += size
 	}
 	return b.String()
 }
