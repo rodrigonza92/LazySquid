@@ -97,6 +97,12 @@ curl -sSL https://raw.githubusercontent.com/rodrigonza92/LazySquid/main/install.
 
 The script downloads the prebuilt binary for your OS/architecture from the [latest release](https://github.com/rodrigonza92/LazySquid/releases/latest), verifies its sha256 against `checksums.txt`, and installs it to `/usr/local/bin`. If Go is available it can build from source instead.
 
+Release binaries and `checksums.txt` carry GitHub artifact attestations. When a recent, logged-in GitHub CLI (`gh`) is available the script also runs `gh attestation verify`; you can always verify a downloaded file yourself:
+
+```bash
+gh attestation verify <file> --repo rodrigonza92/LazySquid
+```
+
 ---
 
 ## Configuration
@@ -248,9 +254,16 @@ git push origin vX.Y.Z
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the
 `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64` binaries
-(stamping `main.Version` with the tag), generates `checksums.txt`, and
-publishes them in a GitHub release. The install script downloads the binary
-matching the host OS/arch and verifies its sha256 against that checksum file.
+(stamping `main.Version` with the tag), generates `checksums.txt`, attests
+their build provenance with GitHub artifact attestations, and publishes them
+in a GitHub release. The install script downloads the binary matching the
+host OS/arch, verifies its sha256 against that checksum file, and optionally
+checks its attestation. Verify a download manually with
+`gh attestation verify <file> --repo rodrigonza92/LazySquid`.
+
+Workflow Actions are pinned to full commit SHAs with version comments, and
+Dependabot (`.github/dependabot.yml`) groups weekly `gomod` and
+`github-actions` update PRs.
 
 ---
 

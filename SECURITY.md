@@ -27,4 +27,9 @@ disclosure.
   paths. Keep it and its directory private (`chmod 600` for the file,
   `chmod 700` for the directory); LazySquid warns at load if group or other
   permission bits are set.
+- Releases ship `checksums.txt` plus GitHub artifact attestations for the
+  binaries and checksum file. Verify provenance with
+  `gh attestation verify <file> --repo rodrigonza92/LazySquid`. CI and
+  release Actions are pinned to full commit SHAs, and Dependabot tracks
+  `gomod` and `github-actions` updates weekly.
 - Never include credentials, private keys, or full access logs in bug reports.

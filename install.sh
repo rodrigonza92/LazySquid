@@ -91,6 +91,21 @@ else
         exit 1
     fi
 
+    # Optional build-provenance check. Skipped when gh is absent, too old,
+    # or not logged in, so installs keep working without the GitHub CLI.
+    if command -v gh &>/dev/null && gh attestation verify --help &>/dev/null && gh auth status &>/dev/null; then
+        echo "   Verifying build provenance with gh attestation..."
+        if ! gh attestation verify "$BIN_TMP" --repo "$REPO"; then
+            rm -rf "$TMP_DIR"
+            echo "Error: provenance attestation verification failed for ${ASSET}."
+            echo "Verify manually with: gh attestation verify <file> --repo ${REPO}"
+            exit 1
+        fi
+    else
+        echo "   Skipping provenance check (needs a recent, logged-in GitHub CLI)."
+        echo "   Manual check: gh attestation verify lazysquid_${OS}_${ARCH} --repo ${REPO}"
+    fi
+
     sudo mv "$BIN_TMP" "${INSTALL_DIR}/${BINARY}"
     sudo chmod +x "${INSTALL_DIR}/${BINARY}"
     rm -rf "$TMP_DIR"
